@@ -38,7 +38,7 @@
 - **Output container** — merge to **MP4** or **MKV**, as a global default or per download.
 - **Audio conversion** — re-encode the downloaded audio track to MP3, AAC, OGG (Vorbis), Opus, FLAC, or WAV instead of keeping the source as-is, with a free bitrate setting. Works alongside a kept video (audio-only re-encode, video copied untouched) or on audio-only downloads (output container follows the chosen format). Global default in Settings, with a per-download override.
 - **Subtitles** — download in SRT / ASS / VTT, optionally embedded in the file, including auto-generated captions.
-- **Download queue** — concurrent downloads, pause/resume per item or for the whole queue, retry on error, and a clean-up for completed items. The queue is **persisted**, so it survives a restart.
+- **Download queue** — concurrent downloads, pause/resume per item or for the whole queue, retry on error, and a clean-up for completed items. The queue is **persisted**, so it survives a restart. Waiting, failed and cancelled items can be edited in place, and every item's link can be copied.
 - **Auto-start (optional)** — start downloads on add, or hold them in the queue until you press *Resume All*.
 - **Per-download destination** — override the output folder for a single download.
 - **Native notifications** — a system notification when a download finishes (only when the window isn't focused).

@@ -9,6 +9,7 @@
     "light_mode": "Switch to light mode"
   },
   "download": {
+    "save_changes": "Save changes",
     "placeholder": "Paste URL here (YouTube, Vimeo, TikTok, SoundCloud…)",
     "hint": "Supports 1000+ sites via yt-dlp.",
     "analyze": "Analyze",
@@ -42,6 +43,11 @@
     "search_placeholder": "Search language…"
   },
   "queue": {
+    "edit": "Edit",
+    "updated": "Item updated",
+    "copy_link": "Copy link",
+    "link_copied": "Link copied",
+    "copy_failed": "Could not copy the link",
     "empty": "No downloads yet. Analyze a URL to get started.",
     "added": "Added to queue",
     "remove": "Remove",

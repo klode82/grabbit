@@ -268,6 +268,16 @@ class GrabbitAPI:
         except Exception:
             return ""
 
+    def set_clipboard(self, text: str) -> bool:
+        """Copy *text* to the clipboard. False if no clipboard tool is available."""
+        try:
+            import pyperclip
+            pyperclip.copy(text)
+            return True
+        except Exception as exc:
+            log.warning("set_clipboard failed: %s", exc)
+            return False
+
     def get_log_path(self) -> str:
         """Return the absolute path to GRABBIT's log file."""
         from app.core.logger import get_log_path

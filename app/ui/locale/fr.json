@@ -9,6 +9,7 @@
     "light_mode": "Mode clair"
   },
   "download": {
+    "save_changes": "Enregistrer",
     "placeholder": "Coller une URL (YouTube, Vimeo, TikTok…)",
     "hint": "Compatible avec plus de 1000 sites via yt-dlp.",
     "analyze": "Analyser",
@@ -42,6 +43,11 @@
     "search_placeholder": "Rechercher une langue…"
   },
   "queue": {
+    "edit": "Modifier",
+    "updated": "Élément mis à jour",
+    "copy_link": "Copier le lien",
+    "link_copied": "Lien copié",
+    "copy_failed": "Impossible de copier le lien",
     "empty": "Aucun téléchargement. Analysez une URL pour commencer.",
     "added": "Ajouté à la file",
     "remove": "Supprimer",

@@ -9,6 +9,7 @@
     "light_mode": "Hellmodus"
   },
   "download": {
+    "save_changes": "Änderungen speichern",
     "placeholder": "URL einfügen (YouTube, Vimeo, TikTok…)",
     "hint": "Unterstützt 1000+ Seiten via yt-dlp.",
     "analyze": "Analysieren",
@@ -42,6 +43,11 @@
     "search_placeholder": "Sprache suchen…"
   },
   "queue": {
+    "edit": "Bearbeiten",
+    "updated": "Eintrag aktualisiert",
+    "copy_link": "Link kopieren",
+    "link_copied": "Link kopiert",
+    "copy_failed": "Link konnte nicht kopiert werden",
     "empty": "Noch keine Downloads. Analysieren Sie eine URL.",
     "added": "Zur Warteschlange hinzugefügt",
     "remove": "Entfernen",

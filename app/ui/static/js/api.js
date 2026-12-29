@@ -38,8 +38,8 @@ window.API = (() => {
     return _request('GET', '/api/queue');
   }
 
-  function addToQueue(url, title, options = {}) {
-    return _request('POST', '/api/queue/add', { url, title, options });
+  function addToQueue(url, title, options = {}, replaceId = '') {
+    return _request('POST', '/api/queue/add', { url, title, options, replace_id: replaceId });
   }
 
   function removeFromQueue(itemId) {

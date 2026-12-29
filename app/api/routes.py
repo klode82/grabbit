@@ -130,6 +130,7 @@ class QueueAddRequest(BaseModel):
     url: str
     title: str
     options: dict = {}
+    replace_id: str = ""   # set when editing an item already in the queue
 
 
 @router.get("/queue")
@@ -168,7 +169,12 @@ async def add_to_queue(req: QueueAddRequest) -> Any:
             else None
         )
 
-    item = queue.add(req.url, req.title, opts)
+    if req.replace_id:
+        item = queue.replace(req.replace_id, req.title, opts)
+        if item is None:
+            raise HTTPException(status_code=409, detail="This item can no longer be edited")
+    else:
+        item = queue.add(req.url, req.title, opts)
     return item.to_dict()
 
 

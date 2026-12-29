@@ -46,6 +46,7 @@ class DownloadItem:
             "eta":       self.eta,
             "filename":  self.filename,
             "error":     self.error,
+            "options":   self.options,
         }
 
 
@@ -154,6 +155,30 @@ class DownloadQueue:
         if self.auto_start:
             self._schedule()
         self._save_queue()
+        return item
+
+    def replace(self, item_id: str, title: str, options: dict) -> Optional[DownloadItem]:
+        """Give a not-yet-running item new options, keeping its id and position.
+
+        Returns None if the item is gone or no longer editable.
+        """
+        with self._lock:
+            item = self._items.get(item_id)
+            if not item or item.status not in (Status.PENDING, Status.ERROR,
+                                               Status.CANCELLED):
+                return None
+            item.title     = title
+            item.thumbnail = options.pop("thumbnail", item.thumbnail)
+            item.options   = options
+            item.status    = Status.PENDING
+            item.progress  = 0.0
+            item.error     = None
+            # A new event: a cancelled thread still winding down keeps the old, set one.
+            item._stop_event = threading.Event()
+        self._emit_item("status", item)
+        self._save_queue()
+        if self.auto_start:
+            self._schedule()
         return item
 
     def cancel(self, item_id: str) -> bool:

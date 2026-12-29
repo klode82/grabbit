@@ -6,6 +6,7 @@
 const State = {
   settings: {},
   currentResult: null,
+  editing: null,       // queue item being edited, if any
   selectedVideo: null,
   selectedAudio: null,
   selectedSub:   null,
@@ -330,6 +331,11 @@ async function handleAnalyze() {
 }
 
 function resetResult() {
+  if (State.editing) {   // leaving edit mode: give back the session's own choices
+    applyEditModals(State.editing.audio, State.editing.params);
+    State.editing = null;
+    setAddButtonLabel('download.add_queue');
+  }
   State.currentResult  = null;
   State.selectedVideo  = null;
   State.selectedAudio  = null;
@@ -696,8 +702,9 @@ async function addCurrentToQueue() {
   options.audio_convert = AudioModalState.applied;
 
   try {
-    await API.addToQueue(result.webpage_url, result.title, options);
-    toast(I18N.t('queue.added'), 'success');
+    const editingId = State.editing?.id || '';
+    await API.addToQueue(result.webpage_url, result.title, options, editingId);
+    toast(I18N.t(editingId ? 'queue.updated' : 'queue.added'), 'success');
     qs('#url-input').value = '';
     resetResult();
     switchTab('queue');
@@ -813,7 +820,74 @@ function buildDlItem(item) {
       ${errorHTML}
     </div>
     ${actionsHTML}`;
+  // "Copy link" is available in every state
+  el.dataset.url = item.url;
+  el.dataset.id  = item.id;
+  if (['pending', 'error', 'cancelled'].includes(item.status)) {
+    const edit = document.createElement('button');
+    edit.className = 'btn-icon';
+    edit.title = I18N.t('queue.edit');
+    edit.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>`;
+    edit.onclick = () => editItem(item);
+    el.querySelector('.dl-item-actions').appendChild(edit);
+  }
+  el.querySelector('.dl-item-actions').insertAdjacentHTML('beforeend',
+    btn('copyLink(this)', I18N.t('queue.copy_link'),
+      `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/></svg>`));
   return el;
+}
+
+/* ── Edit a queued item ────────────────────────────────────────────────────── */
+// Re-analyzes the link, restores the item's choices in the format panel, and
+// saves over the same queue entry.
+async function editItem(item) {
+  if (State.analyzing) return;
+  qs('#url-input').value = item.url;   // before switchTab, so auto-paste stays out
+  switchTab('download');
+  await handleAnalyze();
+  if (!State.currentResult) return;    // analysis failed: the toast already said why
+
+  const o = item.options || {};
+  State.editing = { id: item.id, audio: AudioModalState.applied, params: ModalState.applied };
+  setAddButtonLabel('download.save_changes');
+
+  [['video', 'format_video', selectVideoFormat, 'video_formats'],
+   ['audio', 'format_audio', selectAudioFormat, 'audio_formats'],
+  ].forEach(([type, key, select, list]) => {
+    const on = !!o[key];
+    qs(`#${type}-toggle`).checked = on;
+    toggleSection(type, on);
+    // Format ids can change between analyses: keep the default if it is gone
+    if (on && State.currentResult[list]?.some(f => f.format_id === o[key])) select(o[key]);
+  });
+  qs('#subs-toggle').checked = !!o.subtitle_lang;
+  toggleSection('subs', !!o.subtitle_lang);
+  selectSub(o.subtitle_lang || null, !!o.subtitle_auto);
+  selectContainer(o.merge_output_format || 'mp4');
+  setDestDir(o.output_dir);
+  applyEditModals(o.audio_convert || null, o.extra_params || {});
+}
+
+function applyEditModals(audio, params) {
+  AudioModalState.applied = audio;
+  ModalState.applied = { ...params };
+  ModalState.params  = { ...params };
+  _syncModalControls();
+  _updateAudioConvertBadge();
+  _updateYtdlpBadge();
+}
+
+function setAddButtonLabel(key) {
+  const label = qs('#add-queue-btn span');
+  label.dataset.i18n = key;
+  label.textContent = I18N.t(key);
+}
+
+async function copyLink(button) {
+  const url = button.closest('[data-url]').dataset.url;
+  let ok = false;
+  try { ok = await window.pywebview.api.set_clipboard(url); } catch {}
+  toast(I18N.t(ok ? 'queue.link_copied' : 'queue.copy_failed'), ok ? 'success' : 'error');
 }
 
 function updateDlItem(item) {
