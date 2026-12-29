@@ -5,19 +5,25 @@ All notable changes to GRABBIT are documented here. The format follows
 
 ## [1.0.5] - 2026-12-29
 
-### Added
+GRABBIT now comes with proper installers for both Windows and Linux, and an up-to-date download engine. No interface changes.
 
-- Windows installer (`setup.exe`), per-user, no administrator rights needed.
-- Debian package (`.deb`) for Debian, Ubuntu, Mint and derivatives.
+### New ways to install
 
-### Changed
+- **Windows installer** — `GRABBIT-1.0.5-windows-x64-setup.exe` installs for the current user, no administrator rights needed, with a Start menu entry and an optional desktop icon. It is not code-signed, so SmartScreen may warn you: choose *More info → Run anyway*.
+- **Debian package** — `grabbit_1.0.5_amd64.deb` for Ubuntu 22.04, Debian 12, Mint 21 and newer. Install it with `sudo apt install ./grabbit_1.0.5_amd64.deb`; FFmpeg comes with it.
+- The portable Windows zip and the Linux AppImage are still available.
 
-- Download engine updated: yt-dlp 2026.8.19 → 2026.12.12, with yt-dlp-ejs 0.9.0 and Deno 2.9.10.
-- Releases are now built and published automatically by GitHub Actions.
+### Download engine
 
-### Fixed
+- yt-dlp moves from 2026.08.19 to 2026.12.12, with yt-dlp-ejs 0.9.0 and Deno 2.9.10.
 
-- The bundled JavaScript runtime (Deno) is now located through its own package, so building and running from source also works when it is not installed in the environment's `scripts` folder.
+### For anyone running from source
+
+- Reinstall dependencies: `pip install -r requirements.txt --upgrade`.
+- Fixed: the bundled JavaScript runtime (Deno) is now found even when it is not installed in the environment's `scripts` folder.
+- Releases are now built and published by GitHub Actions.
+
+**Full Changelog**: https://github.com/klode82/grabbit/compare/v1.0.4...v1.0.5
 
 ## [1.0.4] - 2026-09-18
 
