@@ -4,11 +4,12 @@
 Linux:
   1. PyInstaller onedir build from GRABBIT.spec
   2. Prune unused Qt6 libraries from dist/ to cut size
-  3. (optional) wrap dist/GRABBIT into an AppImage  [--appimage]
+  3. (optional) wrap dist/GRABBIT into an AppImage and/or a .deb  [--appimage] [--deb]
 
 Windows:
   1. PyInstaller onedir build from GRABBIT-win.spec
   2. Package dist/GRABBIT into a versioned .zip for distribution
+  3. (optional) wrap dist/GRABBIT into a setup.exe  [--installer]
 
 Usage:
   python build.py                # build (+ prune on Linux, + zip on Windows)
@@ -16,6 +17,8 @@ Usage:
   python build.py --appimage     # Linux: build + prune + AppImage
   python build.py --no-prune     # Linux: skip Qt pruning
   python build.py --no-zip       # Windows: skip zipping
+  python build.py --installer    # Windows: build + zip + setup.exe
+  python build.py --deb          # Linux: build + prune + .deb
 """
 from __future__ import annotations
 
@@ -119,6 +122,70 @@ def make_zip() -> None:
         str(out_base), "zip", root_dir=str(ROOT / "dist"), base_dir="GRABBIT"
     )
     print(f">> Zip ready: {archive}  ({Path(archive).stat().st_size / 1_000_000:.0f} MB)")
+
+
+def build_installer() -> None:
+    """Wrap dist/GRABBIT into a setup.exe with Inno Setup (Windows)."""
+    iscc = shutil.which("iscc") or os.path.join(
+        os.environ.get("ProgramFiles(x86)", ""), "Inno Setup 6", "ISCC.exe"
+    )
+    if not os.path.isfile(iscc):
+        sys.exit("!! Inno Setup 6 not found: https://jrsoftware.org/isdl.php")
+    subprocess.run([iscc, f"/DAppVersion={app_version()}", "GRABBIT.iss"], cwd=ROOT, check=True)
+
+
+def build_deb() -> None:
+    """Package dist/GRABBIT into a .deb installed under /opt/grabbit (Linux)."""
+    version = app_version()
+    root = ROOT / "build" / "deb"
+    if root.exists():
+        shutil.rmtree(root)
+    print(">> Assembling .deb…")
+    shutil.copytree(DIST, root / "opt" / "grabbit", symlinks=True)
+
+    (root / "usr" / "bin").mkdir(parents=True)
+    (root / "usr" / "bin" / "grabbit").symlink_to("/opt/grabbit/GRABBIT")
+
+    apps = root / "usr" / "share" / "applications"
+    apps.mkdir(parents=True)
+    (apps / "grabbit.desktop").write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=GRABBIT\n"
+        "Comment=Video download manager\n"
+        "Exec=grabbit\n"
+        "Icon=grabbit\n"
+        "Categories=AudioVideo;\n"
+        "Terminal=false\n"
+    )
+    pixmaps = root / "usr" / "share" / "pixmaps"
+    pixmaps.mkdir(parents=True)
+    shutil.copy(ICON, pixmaps / "grabbit.png")
+
+    doc = root / "usr" / "share" / "doc" / "grabbit"
+    doc.mkdir(parents=True)
+    shutil.copy(ROOT / "LICENSE", doc / "copyright")
+
+    size_kb = sum(_real_size(f) for f in root.rglob("*") if f.is_file()) // 1024
+    (root / "DEBIAN").mkdir()
+    # libc6 floor = the glibc of the CI build runner (ubuntu-22.04).
+    (root / "DEBIAN" / "control").write_text(
+        "Package: grabbit\n"
+        f"Version: {version}\n"
+        "Architecture: amd64\n"
+        "Maintainer: klode82 <klode82@users.noreply.github.com>\n"
+        f"Installed-Size: {size_kb}\n"
+        "Depends: libc6 (>= 2.35), libgl1, libegl1, libfontconfig1, ffmpeg\n"
+        "Recommends: xclip, libnotify-bin\n"
+        "Section: video\n"
+        "Priority: optional\n"
+        "Homepage: https://github.com/klode82/grabbit\n"
+        "Description: desktop video download manager built on yt-dlp\n"
+    )
+
+    out = ROOT / "dist" / f"grabbit_{version}_amd64.deb"
+    subprocess.run(["dpkg-deb", "--build", "--root-owner-group", str(root), str(out)], check=True)
+    print(f">> Deb ready: {out}  ({out.stat().st_size / 1_000_000:.0f} MB)")
 
 
 def _real_size(f: Path) -> int:
@@ -247,6 +314,8 @@ def main() -> None:
     ap.add_argument("--no-prune", action="store_true", help="Linux: keep the full Qt (no pruning)")
     ap.add_argument("--appimage", action="store_true", help="Linux: also produce an AppImage")
     ap.add_argument("--no-zip", action="store_true", help="Windows: don't package the dist into a zip")
+    ap.add_argument("--installer", action="store_true", help="Windows: also produce a setup.exe (Inno Setup)")
+    ap.add_argument("--deb", action="store_true", help="Linux: also produce a .deb")
     args = ap.parse_args()
 
     if not args.no_build:
@@ -255,11 +324,15 @@ def main() -> None:
     if WINDOWS:
         if not args.no_zip:
             make_zip()
+        if args.installer:
+            build_installer()
     else:
         if not args.no_prune:
             prune()
         if args.appimage:
             build_appimage()
+        if args.deb:
+            build_deb()
 
     print(">> Done.")
 

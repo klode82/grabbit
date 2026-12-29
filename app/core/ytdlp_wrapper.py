@@ -4,7 +4,6 @@ import os
 import re
 import shutil
 import sys
-import sysconfig
 import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -36,15 +35,17 @@ def _strip_ansi(s: str) -> str:
 
 
 def _deno_path() -> Optional[str]:
-    name = "deno.exe" if sys.platform == "win32" else "deno"
-    candidates = [
-        BASE_DIR / name,                                 # frozen: bundled by the spec
-        Path(sysconfig.get_path("scripts")) / name,      # source: pip-installed in the venv
-    ]
-    for c in candidates:
-        if c.is_file() and os.access(c, os.X_OK):
-            return str(c)
-    return shutil.which(name)
+    # Frozen first: the spec drops the binary at the bundle root. Only then the
+    # deno package's own locator, which knows the venv, user-scheme and
+    # pip --target layouts — but whose answer is meaningless once frozen.
+    bundled = BASE_DIR / ("deno.exe" if sys.platform == "win32" else "deno")
+    if bundled.is_file() and os.access(bundled, os.X_OK):
+        return str(bundled)
+    try:
+        from deno import find_deno_bin
+        return find_deno_bin()
+    except (ImportError, FileNotFoundError):
+        return shutil.which("deno")
 
 
 # Resolved once at import — the binary does not move while the app runs.

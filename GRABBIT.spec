@@ -18,13 +18,15 @@ from PyInstaller.utils.hooks import collect_submodules, collect_data_files
 # Bundling it at the root of _internal/ puts it where app/core/ytdlp_wrapper.py
 # looks (BASE_DIR == sys._MEIPASS). The solver scripts (yt_dlp_ejs) are picked
 # up automatically by yt-dlp's own PyInstaller hook — nothing to do for those.
-import os as _os, sysconfig as _sysconfig
-
-_DENO = _os.path.join(_sysconfig.get_path('scripts'), 'deno')
-if not _os.path.isfile(_DENO):
+try:
+    from deno import find_deno_bin as _find_deno_bin
+    _DENO = _find_deno_bin()
+except (ImportError, FileNotFoundError):
     raise SystemExit(
-        f"Build aborted: deno not found at {_DENO}.\n"
-        "Install it into the build venv with:  pip install -r requirements.txt"
+        "Build aborted: the deno binary is missing from this build environment.\n"
+        "Install it with:  pip install -r requirements.txt --upgrade\n"
+        "(--upgrade matters: without it pip may treat yt-dlp as already satisfied "
+        "and skip the [deno] extra.)"
     )
 binaries = [(_DENO, '.')]
 

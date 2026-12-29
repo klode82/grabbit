@@ -1,0 +1,96 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest Ubuntu runner on purpose: the AppImage needs a glibc at least
+        # as new as the build machine's.
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Check that the tag matches app/version.py
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          version=$(python -c "import runpy; print(runpy.run_path('app/version.py')['__version__'])")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match app/version.py ($version)"
+            exit 1
+          fi
+
+      # PyInstaller can only bundle the system libraries Qt needs if they are installed.
+      - name: Install Qt system libraries and appimagetool
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libfontconfig1 libdbus-1-3 \
+            libnss3 libnspr4 libasound2 libxcomposite1 libxdamage1 libxrandr2 \
+            libxtst6 libxkbfile1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          mkdir -p "$HOME/bin"
+          curl -fsSL -o "$HOME/bin/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$HOME/bin/appimagetool"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - run: pip install -r requirements.txt
+
+      - name: Build
+        run: python build.py ${{ runner.os == 'Linux' && '--appimage --deb' || '--installer' }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GRABBIT-${{ runner.os }}
+          path: |
+            dist/*.AppImage
+            dist/*.zip
+            dist/*.deb
+            dist/*-setup.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          # Release notes = this version's section of CHANGELOG.md
+          awk -v h="## [$version]" 'index($0, h) == 1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          grep -q . notes.md || { echo "::error::no CHANGELOG.md section for $version"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "Grabbit $version" --notes-file notes.md

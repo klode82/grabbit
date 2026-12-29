@@ -9,13 +9,13 @@
 </p>
 
 <p align="center">
-  <img alt="Release" src="https://img.shields.io/badge/release-v1.0.3-7C3AED">
+  <img alt="Release" src="https://img.shields.io/badge/release-v1.0.5-7C3AED">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-555?logo=linux&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
   <img alt="PySide6" src="https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white">
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white">
-  <img alt="yt-dlp" src="https://img.shields.io/badge/yt--dlp-bundled-FF0000">
+  <img alt="yt-dlp" src="https://img.shields.io/badge/yt--dlp-2026.12.12-FF0000">
 </p>
 
 <p align="center">
@@ -55,7 +55,9 @@
   - Ubuntu/Debian/Mint: `sudo apt install ffmpeg`
   - Fedora: `sudo dnf install ffmpeg`
   - Arch: `sudo pacman -S ffmpeg`
-- **yt-dlp** is bundled with the application — no separate install needed.
+- **yt-dlp** (2026.12.12) is bundled with the application — no separate install needed.
+
+See [`CHANGELOG.md`](CHANGELOG.md) for what changed in each version.
 
 ---
 
@@ -63,18 +65,30 @@
 
 ### Linux (AppImage)
 
-Download the latest `GRABBIT-x86_64.AppImage` from the [Releases page](https://github.com/klode82/grabbit/releases), then:
+Download the latest `GRABBIT-<version>-x86_64.AppImage` from the [Releases page](https://github.com/klode82/grabbit/releases), then:
 
 ```bash
-chmod +x GRABBIT-x86_64.AppImage
-./GRABBIT-x86_64.AppImage
+chmod +x GRABBIT-<version>-x86_64.AppImage
+./GRABBIT-<version>-x86_64.AppImage
 ```
 
 That's it — the AppImage is self-contained and needs no installation.
 
+### Linux (Debian/Ubuntu/Mint)
+
+Download `grabbit_<version>_amd64.deb` from the [Releases page](https://github.com/klode82/grabbit/releases), then:
+
+```bash
+sudo apt install ./grabbit_<version>_amd64.deb
+```
+
+FFmpeg is installed with it. Requires Ubuntu 22.04 / Debian 12 or newer.
+
 ### Windows
 
-Download the latest `GRABBIT-<version>-windows-x64.zip` from the [Releases page](https://github.com/klode82/grabbit/releases), extract it anywhere, and run `GRABBIT.exe`. Portable, no installer — nothing else to set up. FFmpeg is auto-detected the same way as on Linux; point to it manually in **Settings → FFmpeg** if it isn't found.
+**Installer:** run `GRABBIT-<version>-windows-x64-setup.exe`. It installs for the current user, no administrator rights needed. The installer is not signed, so SmartScreen may warn: choose *More info → Run anyway*.
+
+**Portable:** download the latest `GRABBIT-<version>-windows-x64.zip` from the [Releases page](https://github.com/klode82/grabbit/releases), extract it anywhere, and run `GRABBIT.exe`. Nothing else to set up. FFmpeg is auto-detected the same way as on Linux; point to it manually in **Settings → FFmpeg** if it isn't found.
 
 (A macOS build is planned.)
 
@@ -119,7 +133,16 @@ On Linux, to also produce the packaged AppImage you need [`appimagetool`](https:
 python build.py --appimage
 ```
 
-`build.py` detects the OS automatically: on Linux it runs PyInstaller against `GRABBIT.spec`, prunes unused Qt modules to slim the bundle, and (with `--appimage`) wraps the result into an AppImage. On Windows it runs PyInstaller against `GRABBIT-win.spec` and zips the result into a versioned `GRABBIT-<version>-windows-x64.zip`. Useful flags: `--no-build`, `--no-prune` (Linux), `--appimage` (Linux), `--no-zip` (Windows).
+`build.py` detects the OS automatically: on Linux it runs PyInstaller against `GRABBIT.spec`, prunes unused Qt modules to slim the bundle, and (with `--appimage`) wraps the result into an AppImage. On Windows it runs PyInstaller against `GRABBIT-win.spec` and zips the result into a versioned `GRABBIT-<version>-windows-x64.zip`. Useful flags: `--no-build`, `--no-prune` (Linux), `--appimage` (Linux), `--deb` (Linux), `--no-zip` (Windows), `--installer` (Windows, needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+
+### Releasing
+
+GitHub Actions ([`build.yml`](.github/workflows/build.yml)) builds the Linux and Windows packages on every push to `main` and every pull request. To publish a release:
+
+1. Set the new version in `app/version.py` and add its section to `CHANGELOG.md`.
+2. Commit, then tag and push: `git tag v1.0.5 && git push origin main v1.0.5`.
+
+The tag must match `app/version.py`. The workflow attaches all packages and uses the changelog section as the release notes.
 
 ---
 

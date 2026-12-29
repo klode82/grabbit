@@ -298,7 +298,7 @@ grabbit/
 
 **Release**
 - [x] README utente finale
-- [ ] CHANGELOG
+- [x] CHANGELOG
 - [x] Prima release `v1.0.0`
 - [x] `v1.0.1` — primo build Windows funzionante (frameless, drag, minimize/maximize/close)
 - [x] `v1.0.3` — conversione audio (MP3/AAC/OGG/Opus/FLAC/WAV, bitrate libero); fix icona/maximize/accordion Windows; fix reset badge formato su nuovo video/link; fix desync badge coda dopo rimozione item; fix ambiguità selettore globale playlist con tracce multi-lingua
