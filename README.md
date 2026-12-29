@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release" src="https://img.shields.io/badge/release-v1.0.5-7C3AED">
+  <img alt="Release" src="https://img.shields.io/badge/release-v1.0.6-7C3AED">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-555?logo=linux&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
@@ -140,7 +140,7 @@ python build.py --appimage
 GitHub Actions ([`build.yml`](.github/workflows/build.yml)) builds the Linux and Windows packages on every push to `main` and every pull request. To publish a release:
 
 1. Set the new version in `app/version.py` and add its section to `CHANGELOG.md`.
-2. Commit, then tag and push: `git tag v1.0.5 && git push origin main v1.0.5`.
+2. Commit, then tag and push: `git tag v1.0.6 && git push origin main v1.0.6`.
 
 The tag must match `app/version.py`. The workflow attaches all packages and uses the changelog section as the release notes.
 

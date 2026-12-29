@@ -378,6 +378,7 @@ class DownloadQueue:
             from app.core.ytdlp_wrapper import _cleanup_partial_files
             _cleanup_partial_files(item.options.get("output_dir", "."))
         except Exception as exc:
+            log.error("Download failed: %s", item.url, exc_info=True)
             with self._lock:
                 if item.status not in (Status.PAUSED, Status.CANCELLED):
                     item.status = Status.ERROR

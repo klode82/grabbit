@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
+from app.core.logger import log
 from app.core.ytdlp_wrapper import YTDLPWrapper
 from app.core.download_queue import queue, Status
 from app.core.settings_manager import settings
@@ -95,6 +96,7 @@ async def analyze(req: AnalyzeRequest) -> Any:
     try:
         result = await loop.run_in_executor(None, _wrapper.analyze, req.url.strip())
     except Exception as exc:
+        log.error("Analysis failed: %s", req.url, exc_info=True)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return result
 
@@ -115,6 +117,7 @@ async def analyze_playlist_entry(req: PlaylistAnalyzeRequest) -> Any:
             None, _wrapper.analyze_playlist_entry, req.url.strip()
         )
     except Exception as exc:
+        log.error("Analysis failed: %s", req.url, exc_info=True)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return result
 

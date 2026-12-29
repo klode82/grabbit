@@ -307,6 +307,7 @@ class YTDLPWrapper:
         opts: dict[str, Any] = {
             "quiet":             True,
             "no_warnings":       True,
+            "logger":            log,
             "extract_flat":      "discard_in_playlist",
             # Skip unavailable / private / geo-blocked entries in playlists
             # instead of raising an error for the whole playlist.
@@ -536,6 +537,7 @@ class YTDLPWrapper:
             peek_opts: dict[str, Any] = {
                 "quiet": True,
                 "no_warnings": True,
+                "logger":            log,
                 "outtmpl": base_tpl,
                 **_JS_RUNTIME_OPTS,
             }
@@ -575,6 +577,7 @@ class YTDLPWrapper:
             "progress_hooks":       [_hook],
             "quiet":                True,
             "no_warnings":          True,
+            "logger":            log,
             "merge_output_format":  merge_ext,
             **_JS_RUNTIME_OPTS,
         }

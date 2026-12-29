@@ -3,6 +3,16 @@
 All notable changes to GRABBIT are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.6] - 2026-12-29
+
+A small release that makes download problems easier to diagnose.
+
+### Added
+
+- Analysis and download errors, plus yt-dlp warnings, are now written to `grabbit.log`, with the full error message instead of only the short one shown on screen. Find it in `~/.config/grabbit/` (Linux) or `%APPDATA%\grabbit\` (Windows) and attach it when reporting a problem. The file contains the addresses you analyzed, so look through it before sharing.
+
+**Full Changelog**: https://github.com/klode82/grabbit/compare/v1.0.5...v1.0.6
+
 ## [1.0.5] - 2026-12-29
 
 GRABBIT now comes with proper installers for both Windows and Linux, and an up-to-date download engine. No interface changes.
