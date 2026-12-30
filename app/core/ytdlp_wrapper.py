@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import mmap
 import os
 import re
 import shutil
+import struct
 import sys
 import threading
 from pathlib import Path
@@ -301,6 +303,43 @@ def _requested_subs(options: dict) -> list[dict]:
     if subs is None and options.get("subtitle_lang"):
         subs = [{"lang": options["subtitle_lang"], "auto": options.get("subtitle_auto")}]
     return sorted(subs or [], key=lambda s: not s.get("forced"))
+
+
+def _flag_forced_tx3g(video: Path) -> None:
+    """Set the "all samples forced" bits on the first subtitle track of an MP4.
+
+    MP4 records "forced" twice and ffmpeg writes only the track label, leaving
+    the tx3g ``displayFlags`` at zero. One byte is changed in place.
+    """
+    containers = (b"moov", b"trak", b"mdia", b"minf", b"stbl")
+
+    def first_tx3g(m, start: int, end: int) -> Optional[int]:
+        while start + 8 <= end:
+            size, kind = struct.unpack_from(">I4s", m, start)
+            head = 8
+            if size == 1:  # 64-bit box size
+                size, head = struct.unpack_from(">Q", m, start + 8)[0], 16
+            if size < head:
+                break
+            if kind in containers:
+                found = first_tx3g(m, start + head, start + size)
+                if found is not None:
+                    return found
+            # stsd: version/flags + entry count, then size, "tx3g", 8 bytes, displayFlags
+            elif kind == b"stsd" and m[start + head + 12:start + head + 16] == b"tx3g":
+                return start + head + 24
+            start += size
+        return None
+
+    try:
+        with open(video, "r+b") as f, mmap.mmap(f.fileno(), 0) as m:
+            at = first_tx3g(m, 0, len(m))
+            if at is None:
+                log.warning("No subtitle track to flag as forced in %s", video)
+            else:
+                m[at] |= 0xC0
+    except (OSError, ValueError, struct.error) as exc:
+        log.warning("Could not flag the forced subtitle in %s: %s", video, exc)
 
 
 def _rename_forced_sub(video: Path, lang: str) -> None:
@@ -740,7 +779,10 @@ class YTDLPWrapper:
             return path
 
         final_path = _find_output_file(output_dir, merge_ext)
-        if subs and subs[0].get("forced") and not options.get("embed_subs") and final_path:
-            _rename_forced_sub(Path(final_path), subs[0]["lang"])
+        if subs and subs[0].get("forced") and final_path:
+            if not options.get("embed_subs"):
+                _rename_forced_sub(Path(final_path), subs[0]["lang"])
+            elif final_path.endswith(".mp4"):
+                _flag_forced_tx3g(Path(final_path))
         log.info("Final output file: %s", final_path or "(not found)")
         return final_path
