@@ -9,7 +9,7 @@ const State = {
   editing: null,       // queue item being edited, if any
   selectedVideo: null,
   selectedAudio: null,
-  selectedSub:   null,
+  selectedSubs:  [],   // [{ lang, auto, forced }]
   // Phase 4: section toggles and container choice
   videoEnabled:    true,
   audioEnabled:    true,
@@ -34,6 +34,7 @@ const State = {
   plVideoEnabled:  true,
   plAudioEnabled:  true,
   plSubsEnabled:      false,
+  plSubs:             [],   // global playlist choice: [{ key, lang, auto, forced }]
   plSubtitleFormatMap: {},   // { key → { lang, auto, count, total, hasEntry } }
 };
 
@@ -339,7 +340,7 @@ function resetResult() {
   State.currentResult  = null;
   State.selectedVideo  = null;
   State.selectedAudio  = null;
-  State.selectedSub    = null;
+  State.selectedSubs   = [];
   State.videoEnabled   = true;
   State.audioEnabled   = true;
   State.subsEnabled    = false;
@@ -427,7 +428,7 @@ function applyDefaults(result) {
   // link's leftovers.
   State.selectedVideo = null;
   State.selectedAudio = null;
-  State.selectedSub   = null;
+  State.selectedSubs  = [];
   ['video', 'audio', 'subs'].forEach(type => updateFormatSectionBadge(type, null));
 
   // Video toggle: ON only if there are video formats
@@ -651,15 +652,75 @@ function renderSubtitles(subs) {
   });
 }
 
+// Click on a language adds it, a second click removes it; "None" clears all.
 function selectSub(lang, auto) {
-  State.selectedSub = lang ? { lang, auto } : null;
-  qsa('.sub-item', qs('#sub-list')).forEach(el => {
-    const active = lang
-      ? (el.dataset.lang === lang && String(el.dataset.auto) === String(auto))
-      : (el.dataset.lang === '__none__');
-    el.classList.toggle('selected', active);
+  State.selectedSubs = toggleSub(State.selectedSubs, lang, auto);
+  refreshSingleSubs();
+}
+
+function refreshSingleSubs() {
+  const list = qs('#sub-list');
+  markSubItems(list, State.selectedSubs);
+  renderChosenSubs(list, State.selectedSubs,
+    lang => { State.selectedSubs = toggleForced(State.selectedSubs, lang); refreshSingleSubs(); },
+    lang => selectSub(lang));
+  updateFormatSectionBadge('subs', subsLabel(State.selectedSubs));
+}
+
+/* ── Multi-subtitle helpers (single video, playlist, playlist entry) ───────── */
+function toggleSub(list, lang, auto, extra = {}) {
+  if (!lang) return [];
+  return list.some(s => s.lang === lang)
+    ? list.filter(s => s.lang !== lang)
+    : [...list, { lang, auto: !!auto, forced: false, ...extra }];
+}
+
+// At most one forced track; clicking the active one turns it off.
+function toggleForced(list, lang) {
+  return list.map(s => ({ ...s, forced: s.lang === lang && !s.forced }));
+}
+
+function subsLabel(list) {
+  return list.length
+    ? list.map(s => langName(s.lang) + (s.auto ? ' (auto)' : '')).join(', ') : null;
+}
+
+function markSubItems(wrap, list) {
+  if (!wrap) return;
+  qsa('.sub-item', wrap).forEach(el => el.classList.toggle('selected',
+    el.dataset.lang === '__none__' ? !list.length : list.some(s => s.lang === el.dataset.lang)));
+}
+
+// The "chosen" row above a language list: Forced switch and ✕ for each language.
+function renderChosenSubs(anchor, list, onForce, onRemove) {
+  const parent = anchor?.parentElement;
+  if (!parent) return;
+  let row = parent.querySelector(':scope > .sub-chosen');
+  if (!row) {
+    row = document.createElement('div');
+    row.className = 'sub-chosen';
+    parent.prepend(row);
+  }
+  row.innerHTML = '';
+  list.forEach(s => {
+    const chip = document.createElement('span');
+    chip.className = 'format-chip selected';
+    chip.textContent = langName(s.lang) + (s.auto ? ' (auto)' : '');
+    const forced = document.createElement('button');
+    forced.type = 'button';
+    forced.className = `sub-forced${s.forced ? ' on' : ''}`;
+    forced.textContent = 'Forced';
+    forced.title = I18N.t('subtitles.forced_hint');
+    forced.onclick = () => onForce(s.lang);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'sub-remove';
+    remove.textContent = '✕';
+    remove.title = I18N.t('queue.remove');
+    remove.onclick = () => onRemove(s.lang);
+    chip.append(forced, remove);
+    row.appendChild(chip);
   });
-  updateFormatSectionBadge('subs', lang ? langName(lang) + (auto ? ' (auto)' : '') : null);
 }
 
 /* ── Add to queue ──────────────────────────────────────────────────────────── */
@@ -685,9 +746,8 @@ async function addCurrentToQueue() {
   if (State.audioEnabled && State.selectedAudio)
     options.format_audio = State.selectedAudio;
 
-  if (State.subsEnabled && State.selectedSub) {
-    options.subtitle_lang = State.selectedSub.lang;
-    options.subtitle_auto = State.selectedSub.auto;
+  if (State.subsEnabled && State.selectedSubs.length) {
+    options.subtitles = State.selectedSubs;
     options.embed_subs    = State.settings.embed_subs;
   }
 
@@ -761,8 +821,9 @@ function buildDlItem(item) {
   const errorHTML = isError
     ? `<div class="dl-meta" style="color:var(--danger)">${parseYtdlpError(item.error)}</div>` : '';
 
-  const noticeHTML = item.options?.subs_skipped
-    ? `<div class="dl-meta" style="color:var(--danger)">${I18N.t('queue.subs_skipped')}</div>` : '';
+  const skipped = item.options?.subs_skipped;
+  const noticeHTML = skipped?.length
+    ? `<div class="dl-meta" style="color:var(--danger)">${I18N.t('queue.subs_skipped', { langs: skipped.map(langName).join(', ') })}</div>` : '';
 
   const badgeText = I18N.t(`queue.status.${item.status}`);
   const safeFilename = (item.filename || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -864,9 +925,13 @@ async function editItem(item) {
     // Format ids can change between analyses: keep the default if it is gone
     if (on && State.currentResult[list]?.some(f => f.format_id === o[key])) select(o[key]);
   });
-  qs('#subs-toggle').checked = !!o.subtitle_lang;
-  toggleSection('subs', !!o.subtitle_lang);
-  selectSub(o.subtitle_lang || null, !!o.subtitle_auto);
+  // Items queued by 1.0.6 have a single subtitle_lang
+  const subs = o.subtitles
+    || (o.subtitle_lang ? [{ lang: o.subtitle_lang, auto: !!o.subtitle_auto, forced: false }] : []);
+  qs('#subs-toggle').checked = !!subs.length;
+  toggleSection('subs', !!subs.length);
+  State.selectedSubs = subs.filter(s => qs(`#sub-list .sub-item[data-lang="${s.lang}"]`));
+  refreshSingleSubs();
   selectContainer(o.merge_output_format || 'mp4');
   setDestDir(o.output_dir);
   applyEditModals(o.audio_convert || null, o.extra_params || {});
@@ -1265,35 +1330,50 @@ function selectPlAudioFormat(key) {
 function selectPlSubtitle(key) {
   const fmt = State.plSubtitleFormatMap[key];
   if (!fmt) return;
+  // Same key removes it; the other variant (manual/auto) of a language replaces it
+  const same = State.plSubs.some(s => s.key === key);
+  const others = State.plSubs.filter(s => s.lang !== fmt.lang);
+  State.plSubs = same ? others : [...others, { key, lang: fmt.lang, auto: fmt.auto, forced: false }];
+  applyPlSubs();
+}
 
+// Refresh the global bar and copy the global choice onto every entry that has it
+function applyPlSubs() {
   qsa('#pl-manual-subs-chips .format-chip, #pl-auto-subs-chips .format-chip')
-    .forEach(c => c.classList.toggle('selected', c.dataset.formatKey === key));
-  updateGlobalFormatBadge('subs', langName(fmt.lang) + (fmt.auto ? ' (auto)' : ''));
+    .forEach(c => c.classList.toggle('selected', State.plSubs.some(s => s.key === c.dataset.formatKey)));
+  renderChosenSubs(qs('#pl-manual-subs-section'), State.plSubs,
+    lang => { State.plSubs = toggleForced(State.plSubs, lang); applyPlSubs(); },
+    lang => { State.plSubs = State.plSubs.filter(s => s.lang !== lang); applyPlSubs(); });
+  updateGlobalFormatBadge('subs', subsLabel(State.plSubs));
 
   for (const entry of State.playlistEntries) {
     const eid = entry._stub?.id || entry.id;
-    if (!State.plEntrySelections[eid]) State.plEntrySelections[eid] = {};
-    if (fmt.hasEntry[eid]) {
-      State.plEntrySelections[eid].subs        = { lang: fmt.lang, auto: fmt.auto };
-      State.plEntrySelections[eid].subsEnabled = true;
-    } else {
-      State.plEntrySelections[eid].subs = null;
-    }
-    _syncEntrySubtitleSelection(eid, State.plEntrySelections[eid].subs);
-    updateEntryHeaderBadges(eid);
-    updateEntryOrangeState(eid);
+    const sel = State.plEntrySelections[eid] ||= {};
+    sel.subs = State.plSubs
+      .filter(s => State.plSubtitleFormatMap[s.key]?.hasEntry[eid])
+      .map(({ lang, auto, forced }) => ({ lang, auto, forced }));
+    if (sel.subs.length) sel.subsEnabled = true;
+    refreshEntrySubs(eid);
   }
   updateAddQueueBtn();
 }
 
-function _syncEntrySubtitleSelection(eid, subs) {
-  if (!qs(`#pb-${eid}`)?.classList.contains('open')) return;
-  qsa(`#pef-s-${eid} .sub-item`).forEach(el => {
-    const active = subs
-      ? (el.dataset.lang === subs.lang)
-      : (el.dataset.lang === '__none__');
-    el.classList.toggle('selected', active);
-  });
+// Redraw one entry's subtitle choice (list, chosen row, badges, orange state)
+function refreshEntrySubs(eid) {
+  const subs = State.plEntrySelections[eid]?.subs || [];
+  const list = qs(`#pefs-${eid}`);
+  markSubItems(list, subs);
+  renderChosenSubs(list, subs,
+    lang => { const sel = State.plEntrySelections[eid]; sel.subs = toggleForced(sel.subs, lang); refreshEntrySubs(eid); },
+    lang => selectEntrySubtitle(eid, lang));
+  const badge = qs(`#peb-s-${eid}`);
+  if (badge) {
+    badge.innerHTML = subs.length
+      ? `<span class="format-chip selected" style="pointer-events:none;font-size:11px;height:22px">${subsLabel(subs)}</span>`
+      : '';
+  }
+  updateEntryHeaderBadges(eid);
+  updateEntryOrangeState(eid);
 }
 
 /* ── Orange state & queue button ───────────────────────────────────────────── */
@@ -1320,7 +1400,7 @@ function updateEntryOrangeState(eid) {
 
   const needsVideo = videoOn && !sel.video;
   const needsAudio = audioOn && !sel.audio;
-  const needsSubs  = subsOn  && !sel.subs;
+  const needsSubs  = subsOn  && !sel.subs?.length;
   el.classList.toggle('needs-selection', needsVideo || needsAudio || needsSubs);
 
   const map = { v: needsVideo, a: needsAudio, s: needsSubs };
@@ -1345,7 +1425,7 @@ function countOrangeSelected() {
       const hasSubs = !!(e?.subtitle_data && Object.keys(e.subtitle_data).length);
       subsOn = hasSubs;
     }
-    return (videoOn && !sel.video) || (audioOn && !sel.audio) || (subsOn && !sel.subs);
+    return (videoOn && !sel.video) || (audioOn && !sel.audio) || (subsOn && !sel.subs?.length);
   }).length;
 }
 
@@ -1453,14 +1533,15 @@ function initPlaylistFormatBar() {
       qsa('#pl-manual-subs-chips .format-chip, #pl-auto-subs-chips .format-chip')
         .forEach(c => c.classList.remove('selected'));
       updateGlobalFormatBadge('subs', null);
+      State.plSubs = [];
+      renderChosenSubs(qs('#pl-manual-subs-section'), []);
       State.playlistEntries.forEach(entry => {
         const eid = entry._stub?.id || entry.id;
         if (State.plEntrySelections[eid]) {
-          State.plEntrySelections[eid].subs = null;
+          State.plEntrySelections[eid].subs = [];
           State.plEntrySelections[eid].subsEnabled = false;
         }
-        _syncEntrySubtitleSelection(eid, null);
-        updateEntryHeaderBadges(eid);
+        refreshEntrySubs(eid);
       });
     } else {
       acc?.classList.remove('disabled');
@@ -1490,6 +1571,8 @@ async function handlePlaylistResult(playlist) {
   State.plVideoFormatMap  = {};
   State.plAudioFormatMap  = {};
   State.plSubtitleFormatMap = {};
+  State.plSubs = [];
+  renderChosenSubs(qs('#pl-manual-subs-section'), []);
 
   // Pre-load subtitle toggle from settings: if user has a default lang, enable subs
   State.plSubsEnabled = !!State.settings.default_sub_lang;
@@ -1823,15 +1906,7 @@ function renderEntryAccordionBody(eid, entry) {
   renderEntryFormatChips('video', eid, entry.video_formats || [], sel.video);
   renderEntryFormatChips('audio', eid, entry.audio_formats || [], sel.audio);
   renderEntrySubList(eid, entry.subtitles || {}, sel.subs);
-  // Restore subtitle badge if a sub was already selected
-  const existingSub = sel.subs;
-  if (existingSub?.lang) {
-    const badge = qs(`#peb-s-${eid}`);
-    if (badge) {
-      const label = `${langName(existingSub.lang)}${existingSub.auto ? ' (auto)' : ''}`;
-      badge.innerHTML = `<span class="format-chip selected" style="pointer-events:none;font-size:11px;height:22px">${label}</span>`;
-    }
-  }
+  refreshEntrySubs(eid);
   _restoreEntryHint('v', eid, entry.video_formats, sel.video);
   _restoreEntryHint('a', eid, entry.audio_formats, sel.audio);
 }
@@ -1865,8 +1940,8 @@ function updateEntryHeaderBadges(eid) {
     const fmt = entry.audio_formats?.find(f => f.format_id === sel.audio);
     if (fmt) parts.push(`<span class="pl-format-badge">♪ ${[fmt.quality_label, fmt.codec].filter(Boolean).join(' · ')}</span>`);
   }
-  if (subsOn && sel.subs) {
-    parts.push(`<span class="pl-format-badge">SUB ${langName(sel.subs.lang)}</span>`);
+  if (subsOn && sel.subs?.length) {
+    parts.push(`<span class="pl-format-badge">SUB ${sel.subs.map(s => langName(s.lang)).join(', ')}</span>`);
   }
   el.innerHTML = parts.join('');
 }
@@ -1889,7 +1964,7 @@ function renderEntrySubList(eid, subs, selectedSub) {
   }
 
   const none = document.createElement('div');
-  none.className = `sub-item${!selectedSub ? ' selected' : ''}`;
+  none.className = `sub-item${!selectedSub?.length ? ' selected' : ''}`;
   none.dataset.lang = '__none__';
   none.innerHTML = `<span class="sub-item-lang">${I18N.t('subtitles.none_option')}</span>`;
   none.onclick = () => selectEntrySubtitle(eid, null, false);
@@ -1897,7 +1972,7 @@ function renderEntrySubList(eid, subs, selectedSub) {
 
   all.forEach(({ lang, auto }) => {
     const el = document.createElement('div');
-    const active = selectedSub?.lang === lang && String(selectedSub?.auto) === String(auto);
+    const active = !!selectedSub?.some(s => s.lang === lang);
     el.className = `sub-item${active ? ' selected' : ''}`;
     el.dataset.lang = lang;               // ← mancava: necessario per il filtro ricerca
     el.dataset.auto = String(auto);
@@ -1912,30 +1987,9 @@ function renderEntrySubList(eid, subs, selectedSub) {
 }
 
 function selectEntrySubtitle(eid, lang, auto) {
-  if (!State.plEntrySelections[eid]) State.plEntrySelections[eid] = {};
-  State.plEntrySelections[eid].subs = lang ? { lang, auto } : null;
-
-  // Highlight selected item
-  qsa(`#pefs-${eid} .sub-item`).forEach(el => {
-    const active = lang
-      ? (el.dataset.lang === lang && String(el.dataset.auto) === String(auto))
-      : (el.dataset.lang === '__none__');
-    el.classList.toggle('selected', active);
-  });
-
-  // Update accordion header badge
-  const badge = qs(`#peb-s-${eid}`);
-  if (badge) {
-    const label = lang
-      ? `${langName(lang)}${auto ? ' (auto)' : ''}`
-      : null;
-    badge.innerHTML = label
-      ? `<span class="format-chip selected" style="pointer-events:none;font-size:11px;height:22px">${label}</span>`
-      : '';
-  }
-
-  updateEntryHeaderBadges(eid);
-  updateEntryOrangeState(eid);
+  const sel = State.plEntrySelections[eid] ||= {};
+  sel.subs = toggleSub(sel.subs || [], lang, auto);
+  refreshEntrySubs(eid);
   updateAddQueueBtn();
 }
 
@@ -2095,9 +2149,8 @@ async function addPlaylistToQueue() {
     };
     if (State.plVideoEnabled && sel.video) opts.format_video = sel.video;
     if (State.plAudioEnabled && sel.audio) opts.format_audio = sel.audio;
-    if (sel.subsEnabled && sel.subs) {
-      opts.subtitle_lang = sel.subs.lang;
-      opts.subtitle_auto = sel.subs.auto;
+    if (sel.subsEnabled && sel.subs?.length) {
+      opts.subtitles     = sel.subs;
       opts.embed_subs    = State.settings.embed_subs;
     }
     // Advanced modal params — same for all videos in the playlist

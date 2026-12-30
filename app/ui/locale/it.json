@@ -36,6 +36,7 @@
     "best": "Migliore"
   },
   "subtitles": {
+    "forced_hint": "Mostra questa traccia da subito, segnata come forced (una sola)",
     "none": "Nessun sottotitolo disponibile",
     "none_option": "Nessuno",
     "manual": "Reali",
@@ -43,7 +44,7 @@
     "search_placeholder": "Cerca lingua…"
   },
   "queue": {
-    "subs_skipped": "Scaricato senza sottotitoli: il sito li ha rifiutati",
+    "subs_skipped": "Senza sottotitoli in: {langs} (il sito li ha rifiutati)",
     "edit": "Modifica",
     "updated": "Elemento aggiornato",
     "copy_link": "Copia link",

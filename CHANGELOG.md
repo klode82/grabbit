@@ -5,10 +5,17 @@ All notable changes to GRABBIT are documented here. The format follows
 
 ## [1.0.7] - 2026-12-30
 
-Translated YouTube subtitles work again.
+Translated YouTube subtitles work again, and you can add more than one.
+
+### Added
+
+- Choose several subtitle languages for a video, a playlist or a single playlist entry, and remove any of them with ✕.
+- Mark one of them as forced: it is shown by default (with embedding off, the file is named `.forced.srt`). It is still the full subtitle, not a foreign-parts-only one.
+- If one language cannot be downloaded, the others still are and the queue names the missing one.
 
 ### Fixed
 
+- Audio conversion was ignored for downloads that include video: the original audio track was kept.
 - YouTube's auto-translated subtitles (for example Italian on an English video) failed with "Too many requests". They are now requested over HTTP/3, which YouTube accepts.
 - If subtitles still cannot be downloaded, the video is saved without them and the queue says so, instead of the whole download failing.
 - Added `curl-cffi`, needed for the above and to let yt-dlp impersonate a browser when a site asks for it.

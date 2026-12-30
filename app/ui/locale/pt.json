@@ -36,6 +36,7 @@
     "best": "Melhor"
   },
   "subtitles": {
+    "forced_hint": "Mostrar esta faixa por padrão, marcada como forçada (apenas uma)",
     "none": "Sem legendas",
     "none_option": "Nenhuma",
     "manual": "Reais",
@@ -43,7 +44,7 @@
     "search_placeholder": "Pesquisar idioma…"
   },
   "queue": {
-    "subs_skipped": "Baixado sem legendas: o site as recusou",
+    "subs_skipped": "Sem legendas em: {langs} (o site as recusou)",
     "edit": "Editar",
     "updated": "Item atualizado",
     "copy_link": "Copiar link",

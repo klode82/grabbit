@@ -1892,3 +1892,11 @@ a:hover { text-decoration: underline; }
 .ffmpeg-status { margin-top: 6px; font-size: 12px; word-break: break-all; }
 .ffmpeg-status.ok  { color: var(--success); }
 .ffmpeg-status.err { color: var(--danger); }
+
+/* Chosen subtitles, above the language list */
+.sub-chosen { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.sub-chosen:empty { display: none; }
+.sub-chosen .format-chip { display: inline-flex; align-items: center; gap: 6px; width: auto; cursor: default; }
+.sub-chosen button { border: 0; background: none; color: inherit; cursor: pointer; font: inherit; }
+.sub-chosen .sub-forced { font-size: 10px; border: 1px solid var(--border-md); border-radius: var(--r-pill); padding: 0 6px; opacity: .65; }
+.sub-chosen .sub-forced.on { background: var(--accent); border-color: var(--accent); color: #fff; opacity: 1; }

@@ -152,7 +152,7 @@ async def add_to_queue(req: QueueAddRequest) -> Any:
             output_dir = opts.get("output_dir", ".")
             opts["output_template"] = f"{output_dir}/{tpl}"
     # Inject subtitle format from settings when subtitles are requested
-    if "subtitle_lang" in opts and "subtitle_format" not in opts:
+    if opts.get("subtitles") and "subtitle_format" not in opts:
         opts["subtitle_format"] = settings.get("subtitle_format", "srt")
     # Use default output format from settings if not explicitly set
     if "merge_output_format" not in opts:

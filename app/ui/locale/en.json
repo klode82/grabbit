@@ -36,6 +36,7 @@
     "best": "Best"
   },
   "subtitles": {
+    "forced_hint": "Show this track by default, flagged as forced (one only)",
     "none": "No subtitles available",
     "none_option": "None",
     "manual": "Real",
@@ -43,7 +44,7 @@
     "search_placeholder": "Search language…"
   },
   "queue": {
-    "subs_skipped": "Downloaded without subtitles: the site refused them",
+    "subs_skipped": "Without subtitles in: {langs} (the site refused them)",
     "edit": "Edit",
     "updated": "Item updated",
     "copy_link": "Copy link",

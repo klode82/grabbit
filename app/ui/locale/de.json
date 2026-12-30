@@ -36,6 +36,7 @@
     "best": "Beste"
   },
   "subtitles": {
+    "forced_hint": "Diese Spur standardmäßig anzeigen, als erzwungen markiert (nur eine)",
     "none": "Keine Untertitel",
     "none_option": "Keine",
     "manual": "Echte",
@@ -43,7 +44,7 @@
     "search_placeholder": "Sprache suchen…"
   },
   "queue": {
-    "subs_skipped": "Ohne Untertitel heruntergeladen: Die Website hat sie verweigert",
+    "subs_skipped": "Ohne Untertitel in: {langs} (von der Website verweigert)",
     "edit": "Bearbeiten",
     "updated": "Eintrag aktualisiert",
     "copy_link": "Link kopieren",

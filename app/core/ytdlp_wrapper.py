@@ -292,6 +292,25 @@ def _cleanup_partial_files(output_dir: str) -> None:
 # Main wrapper
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _requested_subs(options: dict) -> list[dict]:
+    """The requested subtitles, forced one first.
+
+    Items queued before multi-subtitle support carry a single ``subtitle_lang``.
+    """
+    subs = options.get("subtitles")
+    if subs is None and options.get("subtitle_lang"):
+        subs = [{"lang": options["subtitle_lang"], "auto": options.get("subtitle_auto")}]
+    return sorted(subs or [], key=lambda s: not s.get("forced"))
+
+
+def _rename_forced_sub(video: Path, lang: str) -> None:
+    """``name.it.srt`` -> ``name.it.forced.srt``, the name players recognise."""
+    for ext in ("srt", "ass", "vtt"):
+        side = video.with_name(f"{video.stem}.{lang}.{ext}")
+        if side.is_file():
+            side.replace(video.with_name(f"{video.stem}.{lang}.forced.{ext}"))
+
+
 class _YoutubeDL(yt_dlp.YoutubeDL):
     """yt-dlp, fetching YouTube's auto-translated subtitles over HTTP/3.
 
@@ -638,7 +657,7 @@ class YTDLPWrapper:
                 args = ["-c:v", "copy", "-c:a", _AUDIO_CONVERT_CODECS[conv_format]]
                 if lossy and conv_bitrate:
                     args += ["-b:a", f"{conv_bitrate}k"]
-                ydl_opts.setdefault("postprocessor_args", {})["Merger"] = args
+                ydl_opts.setdefault("postprocessor_args", {})["merger"] = args
             else:
                 pp = {
                     "key":            "FFmpegExtractAudio",
@@ -651,12 +670,12 @@ class YTDLPWrapper:
         if options.get("continuedl"):
             ydl_opts["continuedl"] = True
 
-        sub_lang = options.get("subtitle_lang")
-        if sub_lang:
+        subs = _requested_subs(options)
+        if subs:
             ydl_opts["writesubtitles"]           = True
-            ydl_opts["subtitleslangs"]            = [sub_lang]
+            ydl_opts["subtitleslangs"]            = [s["lang"] for s in subs]
             ydl_opts["sleep_interval_subtitles"]  = 1
-            if options.get("subtitle_auto"):
+            if any(s.get("auto") for s in subs):
                 ydl_opts["writeautomaticsub"] = True
 
             pps     = ydl_opts.setdefault("postprocessors", [])
@@ -675,6 +694,10 @@ class YTDLPWrapper:
             # let yt-dlp insert a second FFmpegEmbedSubtitlePP *before* ours.
             if options.get("embed_subs"):
                 pps.append({"key": "FFmpegEmbedSubtitle"})
+                # The forced track is first in the list, so it is stream s:0
+                if subs[0].get("forced"):
+                    ydl_opts.setdefault("postprocessor_args", {})["embedsubtitle+ffmpeg_o"] = [
+                        "-disposition:s", "0", "-disposition:s:0", "default+forced"]
 
         if options.get("rate_limit"):
             ydl_opts["ratelimit"] = options["rate_limit"]
@@ -705,14 +728,19 @@ class YTDLPWrapper:
         except yt_dlp.utils.DownloadError as exc:
             # A subtitle failure (typically HTTP 429) must not cost the video:
             # retry without them and flag the item so the UI says so.
-            if not sub_lang or "video subtitles" not in str(exc):
+            found = re.search(r"video subtitles for '([^']+)'", str(exc))
+            if not subs or not found:
                 raise
-            log.warning("Subtitles '%s' failed, downloading without them: %s", sub_lang, url)
-            path = self.download(url, {**options, "subtitle_lang": None},
-                                 progress_callback, stop_event)
-            options["subs_skipped"] = True
+            failed = found.group(1)
+            log.warning("Subtitles '%s' failed, downloading without them: %s", failed, url)
+            retry = {**options, "subtitle_lang": None,
+                     "subtitles": [s for s in subs if s["lang"] != failed]}
+            path = self.download(url, retry, progress_callback, stop_event)
+            options["subs_skipped"] = [failed, *retry.get("subs_skipped", [])]
             return path
 
         final_path = _find_output_file(output_dir, merge_ext)
+        if subs and subs[0].get("forced") and not options.get("embed_subs") and final_path:
+            _rename_forced_sub(Path(final_path), subs[0]["lang"])
         log.info("Final output file: %s", final_path or "(not found)")
         return final_path

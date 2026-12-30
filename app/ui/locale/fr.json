@@ -36,6 +36,7 @@
     "best": "Meilleur"
   },
   "subtitles": {
+    "forced_hint": "Afficher cette piste par défaut, marquée comme forcée (une seule)",
     "none": "Aucun sous-titre",
     "none_option": "Aucun",
     "manual": "Réels",
@@ -43,7 +44,7 @@
     "search_placeholder": "Rechercher une langue…"
   },
   "queue": {
-    "subs_skipped": "Téléchargé sans sous-titres : le site les a refusés",
+    "subs_skipped": "Sans sous-titres en : {langs} (refusés par le site)",
     "edit": "Modifier",
     "updated": "Élément mis à jour",
     "copy_link": "Copier le lien",

@@ -36,6 +36,7 @@
     "best": "Mejor"
   },
   "subtitles": {
+    "forced_hint": "Mostrar esta pista por defecto, marcada como forzada (solo una)",
     "none": "Sin subtítulos",
     "none_option": "Ninguno",
     "manual": "Reales",
@@ -43,7 +44,7 @@
     "search_placeholder": "Buscar idioma…"
   },
   "queue": {
-    "subs_skipped": "Descargado sin subtítulos: el sitio los rechazó",
+    "subs_skipped": "Sin subtítulos en: {langs} (el sitio los rechazó)",
     "edit": "Editar",
     "updated": "Elemento actualizado",
     "copy_link": "Copiar enlace",
