@@ -7,6 +7,7 @@ import shutil
 import struct
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -262,37 +263,52 @@ def _find_output_file(output_dir: str, merge_ext: str = "mp4") -> str:
     return ""
 
 
-def _cleanup_partial_files(output_dir: str) -> None:
-    """Remove temp files left by an interrupted yt-dlp download.
-
-    Covers:
-    - ``*.part``  — partially downloaded stream
-    - ``*.ytdl``  — yt-dlp download descriptor
-    - ``*.f<N>.*`` — completed individual stream (e.g. ``title.f137.mp4``,
-                     ``title.f140.m4a``) that would have been merged had the
-                     download not been interrupted
-    """
-    import time, re
-    _fmt_re = re.compile(r'\.f\d+\.')   # matches .f137. .f140. etc.
-    try:
-        d = Path(output_dir).expanduser()
-        cutoff = time.time() - 300
-        removed: list[str] = []
-        for f in d.iterdir():
-            if not f.is_file() or f.stat().st_mtime < cutoff:
-                continue
-            if f.suffix in (".part", ".ytdl") or _fmt_re.search(f.name):
-                f.unlink(missing_ok=True)
-                removed.append(f.name)
-        if removed:
-            log.info("Cleaned up partial files: %s", removed)
-    except Exception as exc:
-        log.warning("Partial file cleanup failed for '%s': %s", output_dir, exc)
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Main wrapper
 # ─────────────────────────────────────────────────────────────────────────────
+
+# What a download leaves next to its final file: partial data, the separate
+# streams awaiting the merge, ffmpeg's work file, subtitle sidecars.
+_TEMP_SUFFIX = re.compile(
+    r"(\.[\w-]+)+\.(part(-Frag\d+)?|ytdl)"             # partial data
+    r"|\.f\d[\w-]*\.\w+|\.temp\.\w+|\.[\w-]+\.(vtt|srt|ass)")
+
+
+def cleanup_temp_files(options: dict, keep_subs: bool = False) -> None:
+    """Delete the temporary files of one download.
+
+    ``_target`` (the file it writes) is reserved to a single queue item, so only
+    names made from it are touched; finished files and other downloads are not.
+    *keep_subs* spares subtitle files that were asked for as separate files.
+    """
+    if not options.get("_target"):
+        return
+    target = Path(options["_target"])
+    since = options.get("_since", 0)
+    removed: list[str] = []
+    try:
+        for f in target.parent.iterdir():
+            rest = f.name[len(target.stem):] if f.name.startswith(target.stem + ".") else ""
+            if not _TEMP_SUFFIX.fullmatch(rest) or (keep_subs and rest.endswith((".vtt", ".srt", ".ass"))):
+                continue
+            # ctime, not mtime: yt-dlp may give a file the server's date
+            if f.is_file() and f.stat().st_ctime >= since - 2:
+                f.unlink(missing_ok=True)
+                removed.append(f.name)
+    except OSError as exc:
+        log.warning("Temporary file cleanup failed: %s", exc)
+    if removed:
+        log.info("Removed temporary files: %s", removed)
+
+
+def _claim_free_name(base: Path, taken: frozenset = frozenset()) -> Path:
+    """*base*, or base_01, base_02, … : the first one neither on disk nor *taken*."""
+    candidate, counter = base, 0
+    while candidate.exists() or str(candidate) in taken:
+        counter += 1
+        candidate = base.with_name(f"{base.stem}_{counter:02d}{base.suffix}")
+    return candidate
+
 
 def _requested_subs(options: dict) -> list[dict]:
     """The requested subtitles, forced one first.
@@ -533,6 +549,7 @@ class YTDLPWrapper:
         options: dict,
         progress_callback: Optional[Callable[[dict], None]] = None,
         stop_event: Optional[threading.Event] = None,
+        claim: Callable[[Path], Path] = _claim_free_name,
     ) -> str:
         """Download *url* with *options*. Blocks until complete.
 
@@ -610,44 +627,36 @@ class YTDLPWrapper:
 
         # ── Counter-safe filename ─────────────────────────────────────────────
         # Ask yt-dlp for the exact filename it would use, then add _01/_02/…
-        # if that file already exists.  This avoids sanitisation mismatches
-        # between our own string processing and yt-dlp's internal logic.
+        # if it is already taken. This avoids sanitisation mismatches between
+        # our own string processing and yt-dlp's internal logic. The name is
+        # remembered so that a resumed download carries on in the same files.
         actual_tpl   = base_tpl
         use_overwrite = False
-        try:
-            peek_opts: dict[str, Any] = {
-                "quiet": True,
-                "no_warnings": True,
-                "logger":            log,
-                "outtmpl": base_tpl,
-                **_JS_RUNTIME_OPTS,
-            }
-            with yt_dlp.YoutubeDL(peek_opts) as ydl_peek:
-                peek_info = ydl_peek.extract_info(url, download=False)
-                peek_info = ydl_peek.sanitize_info(peek_info)
-                raw_name  = ydl_peek.prepare_filename(peek_info)
+        target = Path(options["_target"]) if options.get("_target") else None
+        if target is None:
+            try:
+                peek_opts: dict[str, Any] = {
+                    "quiet": True,
+                    "no_warnings": True,
+                    "logger":            log,
+                    "outtmpl": base_tpl,
+                    **_JS_RUNTIME_OPTS,
+                }
+                with yt_dlp.YoutubeDL(peek_opts) as ydl_peek:
+                    peek_info = ydl_peek.extract_info(url, download=False)
+                    peek_info = ydl_peek.sanitize_info(peek_info)
+                    raw_name  = ydl_peek.prepare_filename(peek_info)
 
-            base_path = Path(raw_name).with_suffix(f".{merge_ext}")
-            if base_path.exists():
-                counter = 1
-                while True:
-                    candidate = (base_path.parent /
-                                 f"{base_path.stem}_{counter:02d}.{merge_ext}")
-                    if not candidate.exists():
-                        actual_tpl = str(
-                            candidate.parent / f"{candidate.stem}.%(ext)s"
-                        )
-                        log.info(
-                            "File '%s' exists — saving as '%s'",
-                            base_path.name, candidate.name,
-                        )
-                        break
-                    counter += 1
-        except Exception as exc:
-            log.warning(
-                "Could not peek output filename (%s) — will overwrite if exists", exc
-            )
-            use_overwrite = True
+                options["_since"] = time.time()
+                target = claim(Path(raw_name).with_suffix(f".{merge_ext}"))
+                options["_target"] = str(target)
+            except Exception as exc:
+                log.warning(
+                    "Could not peek output filename (%s) — will overwrite if exists", exc
+                )
+                use_overwrite = True
+        if target:
+            actual_tpl = str(target.parent / (target.stem.replace("%", "%%") + ".%(ext)s"))
 
         log.info("Starting download: url=%s format=%s output=%s",
                  url, fmt_selector, actual_tpl)
@@ -769,6 +778,7 @@ class YTDLPWrapper:
             # retry without them and flag the item so the UI says so.
             found = re.search(r"video subtitles for '([^']+)'", str(exc))
             if not subs or not found:
+                cleanup_temp_files(options)
                 raise
             failed = found.group(1)
             log.warning("Subtitles '%s' failed, downloading without them: %s", failed, url)
@@ -777,12 +787,17 @@ class YTDLPWrapper:
             path = self.download(url, retry, progress_callback, stop_event)
             options["subs_skipped"] = [failed, *retry.get("subs_skipped", [])]
             return path
+        except Exception:   # pause/cancel is a BaseException, handled by the queue
+            cleanup_temp_files(options)
+            raise
 
-        final_path = _find_output_file(output_dir, merge_ext)
+        final_path = (str(target) if target and target.is_file()
+                      else _find_output_file(output_dir, merge_ext))
         if subs and subs[0].get("forced") and final_path:
             if not options.get("embed_subs"):
                 _rename_forced_sub(Path(final_path), subs[0]["lang"])
             elif final_path.endswith(".mp4"):
                 _flag_forced_tx3g(Path(final_path))
+        cleanup_temp_files(options, keep_subs=not options.get("embed_subs"))
         log.info("Final output file: %s", final_path or "(not found)")
         return final_path

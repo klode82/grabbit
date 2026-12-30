@@ -33,6 +33,7 @@ class DownloadItem:
         self.error: Optional[str] = None
         # Signals the download thread to stop (used for pause and cancel)
         self._stop_event: threading.Event = threading.Event()
+        self._busy = False   # a download thread is working on its files
 
     def to_dict(self) -> dict:
         return {
@@ -167,6 +168,7 @@ class DownloadQueue:
             if not item or item.status not in (Status.PENDING, Status.ERROR,
                                                Status.CANCELLED):
                 return None
+            self._discard_files(item)
             item.title     = title
             item.thumbnail = options.pop("thumbnail", item.thumbnail)
             item.options   = options
@@ -181,6 +183,27 @@ class DownloadQueue:
             self._schedule()
         return item
 
+    def _discard_files(self, item: DownloadItem) -> None:
+        """Delete an unfinished item's temporary files.
+
+        While a thread is still writing them, that thread does it on its way out
+        (open files can't be deleted on Windows).
+        """
+        if item.status != Status.COMPLETED and not item._busy:
+            from app.core.ytdlp_wrapper import cleanup_temp_files
+            cleanup_temp_files(item.options)
+
+    def _claim_target(self, item: DownloadItem, base: Path) -> Path:
+        """Reserve a file name no other unfinished item is using."""
+        from app.core.ytdlp_wrapper import _claim_free_name
+        with self._lock:
+            taken = frozenset(
+                i.options["_target"] for i in self._items.values()
+                if i is not item and i.status != Status.COMPLETED and i.options.get("_target"))
+            target = _claim_free_name(base, taken)
+            item.options["_target"] = str(target)
+        return target
+
     def cancel(self, item_id: str) -> bool:
         """Mark an item as CANCELLED (keeps it in the list for visibility)."""
         cancelled_item = None
@@ -192,6 +215,7 @@ class DownloadQueue:
                 item._stop_event.set()
                 cancelled_item = item
         if cancelled_item:
+            self._discard_files(cancelled_item)
             self._emit_item("status", cancelled_item)
             self._save_queue()
             return True
@@ -206,6 +230,7 @@ class DownloadQueue:
             item._stop_event.set()
             del self._items[item_id]
             self._order = [i for i in self._order if i != item_id]
+        self._discard_files(item)
         self._emit_queue_update()
         self._save_queue()
         return True
@@ -300,11 +325,15 @@ class DownloadQueue:
     def clear_all(self) -> None:
         """Cancel and remove every item. Also resets the paused flag."""
         with self._lock:
+            unfinished = [i for i in self._items.values() if i.status != Status.COMPLETED]
             for item in self._items.values():
                 item._stop_event.set()
-                item.status = Status.CANCELLED
+                if item.status != Status.COMPLETED:
+                    item.status = Status.CANCELLED
             self._items.clear()
             self._order.clear()
+        for item in unfinished:
+            self._discard_files(item)
         self.is_paused = False
         self._emit_queue_update()
         self._save_queue()
@@ -370,8 +399,15 @@ class DownloadQueue:
                 return
 
         self._emit_item("status", item)
+        item._busy = True
+        options = item.options   # "Edit" may swap item.options under our feet
+        saved = False
 
         def on_progress(data: dict) -> None:
+            nonlocal saved
+            if not saved:   # the file name must survive closing the app
+                saved = True
+                self._save_queue()
             if data["status"] == "downloading":
                 with self._lock:
                     item.progress = data.get("percent", 0.0)
@@ -386,9 +422,10 @@ class DownloadQueue:
 
         try:
             final_path = wrapper.download(
-                item.url, item.options,
+                item.url, options,
                 progress_callback=on_progress,
                 stop_event=item._stop_event,
+                claim=lambda base: self._claim_target(item, base),
             )
             with self._lock:
                 # Only mark COMPLETED if no external state change happened
@@ -400,8 +437,16 @@ class DownloadQueue:
             self._emit_item("status", item)
             self._save_queue()
         except _DownloadInterrupted:
-            from app.core.ytdlp_wrapper import _cleanup_partial_files
-            _cleanup_partial_files(item.options.get("output_dir", "."))
+            # Paused: keep everything, Resume carries on. Cancelled, removed or
+            # edited meanwhile: this attempt's files are garbage.
+            with self._lock:
+                discard = (item.id not in self._items or item.status == Status.CANCELLED
+                           or item.options is not options)
+            if discard:
+                from app.core.ytdlp_wrapper import cleanup_temp_files
+                cleanup_temp_files(options)
+            else:
+                self._save_queue()
         except Exception as exc:
             log.error("Download failed: %s", item.url, exc_info=True)
             with self._lock:
@@ -411,6 +456,7 @@ class DownloadQueue:
             self._emit_item("status", item)
             self._save_queue()
         finally:
+            item._busy = False
             self._schedule()
 
     # ── Event helpers ──────────────────────────────────────────────────────────

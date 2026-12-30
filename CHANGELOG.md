@@ -15,6 +15,7 @@ Translated YouTube subtitles work again, and you can add more than one.
 
 ### Fixed
 
+- Temporary files now follow each download: Pause keeps them and Resume carries on; Cancel, removing or a failure delete only that download's files; a completed download leaves none. Before, pausing deleted the partial data, including that of other downloads in the same folder.
 - Audio conversion was ignored for downloads that include video: the original audio track was kept.
 - YouTube's auto-translated subtitles (for example Italian on an English video) failed with "Too many requests". They are now requested over HTTP/3, which YouTube accepts.
 - If subtitles still cannot be downloaded, the video is saved without them and the queue says so, instead of the whole download failing.
