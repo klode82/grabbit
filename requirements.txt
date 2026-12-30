@@ -5,7 +5,9 @@ uvicorn>=0.30.0
 # pulls the Deno runtime that executes them — both are bundled by the PyInstaller
 # specs so users need nothing installed. Without them YouTube signature and n-sig
 # solving fails: formats go missing and downloads get throttled.
-yt-dlp[default,deno]==2026.12.12
+yt-dlp[default,deno,curl-cffi]==2026.12.12
+# HTTP/3, needed for YouTube's auto-translated subtitles (app/core/ytdlp_wrapper.py)
+curl-cffi>=0.15
 python-multipart>=0.0.12
 websockets>=13.0
 aiofiles>=24.1.0

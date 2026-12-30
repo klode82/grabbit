@@ -43,6 +43,7 @@
     "search_placeholder": "Search language…"
   },
   "queue": {
+    "subs_skipped": "Downloaded without subtitles: the site refused them",
     "edit": "Edit",
     "updated": "Item updated",
     "copy_link": "Copy link",

@@ -3,6 +3,18 @@
 All notable changes to GRABBIT are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.7] - 2026-12-30
+
+Translated YouTube subtitles work again.
+
+### Fixed
+
+- YouTube's auto-translated subtitles (for example Italian on an English video) failed with "Too many requests". They are now requested over HTTP/3, which YouTube accepts.
+- If subtitles still cannot be downloaded, the video is saved without them and the queue says so, instead of the whole download failing.
+- Added `curl-cffi`, needed for the above and to let yt-dlp impersonate a browser when a site asks for it.
+
+**Full Changelog**: https://github.com/klode82/grabbit/compare/v1.0.6...v1.0.7
+
 ## [1.0.6] - 2026-12-29
 
 Edit what is already in the queue, and find out why a download fails.

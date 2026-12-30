@@ -43,6 +43,7 @@
     "search_placeholder": "Sprache suchen…"
   },
   "queue": {
+    "subs_skipped": "Ohne Untertitel heruntergeladen: Die Website hat sie verweigert",
     "edit": "Bearbeiten",
     "updated": "Eintrag aktualisiert",
     "copy_link": "Link kopieren",

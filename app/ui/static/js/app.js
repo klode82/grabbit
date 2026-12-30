@@ -761,6 +761,9 @@ function buildDlItem(item) {
   const errorHTML = isError
     ? `<div class="dl-meta" style="color:var(--danger)">${parseYtdlpError(item.error)}</div>` : '';
 
+  const noticeHTML = item.options?.subs_skipped
+    ? `<div class="dl-meta" style="color:var(--danger)">${I18N.t('queue.subs_skipped')}</div>` : '';
+
   const badgeText = I18N.t(`queue.status.${item.status}`);
   const safeFilename = (item.filename || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
@@ -818,6 +821,7 @@ function buildDlItem(item) {
       <div class="dl-title" title="${item.title}">${item.title}</div>
       ${progressHTML}
       ${errorHTML}
+      ${noticeHTML}
     </div>
     ${actionsHTML}`;
   // "Copy link" is available in every state

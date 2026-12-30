@@ -43,6 +43,7 @@
     "search_placeholder": "Pesquisar idioma…"
   },
   "queue": {
+    "subs_skipped": "Baixado sem legendas: o site as recusou",
     "edit": "Editar",
     "updated": "Item atualizado",
     "copy_link": "Copiar link",

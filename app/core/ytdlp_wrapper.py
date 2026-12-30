@@ -292,6 +292,29 @@ def _cleanup_partial_files(output_dir: str) -> None:
 # Main wrapper
 # ─────────────────────────────────────────────────────────────────────────────
 
+class _YoutubeDL(yt_dlp.YoutubeDL):
+    """yt-dlp, fetching YouTube's auto-translated subtitles over HTTP/3.
+
+    YouTube answers HTTP 429 to those requests (the ones with ``tlang=``) over
+    HTTP/1.1 and HTTP/2, but serves them over HTTP/3, as browsers use.
+    """
+
+    def dl(self, name, info, subtitle=False, test=False):
+        url = info.get("url") or ""
+        if subtitle and "youtube.com/api/timedtext" in url and "tlang=" in url \
+                and not self.params.get("proxy"):   # HTTP/3 can't go through a proxy
+            try:
+                from curl_cffi import CurlHttpVersion, requests
+                r = requests.get(url, http_version=CurlHttpVersion.V3ONLY, timeout=30)
+                r.raise_for_status()
+                Path(name).write_bytes(r.content)
+                log.info("Translated subtitles fetched over HTTP/3: %s", name)
+                return True, True
+            except Exception as exc:  # e.g. a network that blocks UDP
+                log.warning("HTTP/3 subtitle request failed (%s), using the normal one", exc)
+        return super().dl(name, info, subtitle, test)
+
+
 class YTDLPWrapper:
     """Thin wrapper around yt-dlp for GRABBIT.
 
@@ -675,8 +698,20 @@ class YTDLPWrapper:
         if 'http_headers' in ydl_opts:
             log.info("[GRABBIT] http_headers → %s", list(ydl_opts['http_headers'].keys()))
 
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            ydl.download([url])
+        options.pop("subs_skipped", None)
+        try:
+            with _YoutubeDL(ydl_opts) as ydl:
+                ydl.download([url])
+        except yt_dlp.utils.DownloadError as exc:
+            # A subtitle failure (typically HTTP 429) must not cost the video:
+            # retry without them and flag the item so the UI says so.
+            if not sub_lang or "video subtitles" not in str(exc):
+                raise
+            log.warning("Subtitles '%s' failed, downloading without them: %s", sub_lang, url)
+            path = self.download(url, {**options, "subtitle_lang": None},
+                                 progress_callback, stop_event)
+            options["subs_skipped"] = True
+            return path
 
         final_path = _find_output_file(output_dir, merge_ext)
         log.info("Final output file: %s", final_path or "(not found)")

@@ -43,6 +43,7 @@
     "search_placeholder": "Rechercher une langue…"
   },
   "queue": {
+    "subs_skipped": "Téléchargé sans sous-titres : le site les a refusés",
     "edit": "Modifier",
     "updated": "Élément mis à jour",
     "copy_link": "Copier le lien",
